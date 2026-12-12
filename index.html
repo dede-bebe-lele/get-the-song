@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get the Song</title>
+<style>
+:root{--bg:#EFEEEC;--ink:#0e0e0e;--mute:#8d8b88;--line:#0e0e0e;
+  --serif:"Didot","Bodoni 72","Bodoni MT","Playfair Display",Georgia,serif;
+  --sans:"Helvetica Neue",Helvetica,Arial,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,monospace;
+  --hand:"Bradley Hand","Segoe Print","Comic Sans MS",cursive;
+  --disc:min(33vw,58vh)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--sans);user-select:none}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;opacity:.35;mix-blend-mode:multiply;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .25 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.mono{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase}
+
+nav.top{position:fixed;top:22px;left:50%;transform:translateX(-50%);display:flex;gap:34px;align-items:center;z-index:20;font-size:17px;letter-spacing:-.01em}
+nav.top .logo{font-family:var(--serif);font-weight:700;font-size:22px;letter-spacing:-.05em}
+nav.top .on{position:relative}nav.top .on::after{content:"";position:absolute;left:50%;bottom:-9px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--ink)}
+nav.top .dim{color:var(--mute)}
+#index{position:fixed;top:60px;left:50%;transform:translate(-50%,-8px);background:rgba(239,238,236,.92);backdrop-filter:blur(12px);border:1px solid #d6d4d0;padding:12px;display:grid;grid-template-columns:repeat(10,1fr);gap:2px;z-index:30;opacity:0;pointer-events:none;transition:.25s}
+#index.open{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
+#index button{font-family:var(--mono);font-size:12px;padding:7px 9px}
+#index button:hover{text-decoration:underline}#index button.done{color:var(--mute);text-decoration:line-through}#index button.cur{background:var(--ink);color:var(--bg)}
+
+.info{position:fixed;left:28px;top:16px;width:min(430px,33vw);z-index:15}
+#title{font-family:var(--serif);font-weight:400;text-transform:uppercase;letter-spacing:-.05em;line-height:.95;font-size:56px;padding:4px 0 10px}
+#title .w{display:inline-block;overflow:hidden;vertical-align:top;margin-right:.2em;padding-bottom:.05em}
+#title .w span,.row b span{display:inline-block;animation:rise .8s cubic-bezier(.2,.8,.2,1) both}
+.row{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--line);padding:9px 0 10px;gap:20px}
+.row b{font-weight:400;font-family:var(--sans);font-size:18px;letter-spacing:-.01em;text-transform:none;text-align:right;overflow:hidden}
+@keyframes rise{from{transform:translateY(105%);opacity:0}}
+
+#stage{position:fixed;inset:0;perspective:1800px;z-index:5;cursor:grab}
+#stage.drag{cursor:grabbing}
+.disc{position:absolute;left:56%;top:47%;width:var(--disc);aspect-ratio:1;transform-style:preserve-3d;will-change:transform}
+.disc .spin{position:absolute;inset:0;border-radius:50%;overflow:hidden;
+  box-shadow:0 0 0 2px #cfcfd3,0 0 0 3px #9d9da5,0 calc(var(--lift,0)*40px + 25px) calc(var(--lift,0)*40px + 50px) rgba(0,0,0,calc(.16 + var(--lift,0)*.1))}
+.face,.art{position:absolute;inset:0;border-radius:50%}
+.face{background:radial-gradient(circle at 50% 50%,#fbfbfa 0 40%,#ecebe8 70%,#dcdbd7 100%);display:grid;place-items:center}
+.face em{font-family:var(--serif);font-style:normal;font-size:calc(var(--disc)*.21);letter-spacing:-.06em;line-height:1;transform:translateY(-1.15em)}
+.face small{position:absolute;bottom:17%;font-family:var(--serif);font-size:calc(var(--disc)*.06);text-transform:uppercase;letter-spacing:-.02em}
+.art{background:#bbb center/cover;opacity:0;transition:opacity 1s,filter 1s;filter:blur(14px)}
+.disc.rev .art{opacity:1;filter:none}
+.rim{position:absolute;inset:0;width:100%;height:100%}
+.rim text{font-family:var(--mono);font-size:2.6px;letter-spacing:.55px;fill:var(--ink);text-transform:uppercase}
+.disc.rev .rim text{fill:#fff;opacity:.85}
+.hub{position:absolute;inset:35.5%;border-radius:50%;background:radial-gradient(circle,var(--bg) 0 30%,#9c9ca4 31%,#e8e8ec 38%,#c3c3cb 50%,#f6f6f8 60%,rgba(255,255,255,.55) 62%,rgba(225,225,230,.35) 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.7),0 0 0 1px rgba(0,0,0,.08)}
+/* live light: rainbow CD sheen + highlight follow the cursor */
+.sheen{position:absolute;inset:0;border-radius:50%;pointer-events:none;mix-blend-mode:overlay;opacity:calc(.55 + var(--lift,0)*.45);
+  background:radial-gradient(circle at var(--hx,30%) var(--hy,30%),rgba(255,255,255,.9),transparent 38%),
+  conic-gradient(from var(--ang,0deg),transparent 0 6%,#ff9ad5 10%,#ffe58a 13%,#8affc9 16%,#8ad8ff 19%,#c59aff 22%,transparent 27% 50%,#ff9ad5 56%,#ffe58a 59%,#8affc9 62%,#8ad8ff 65%,#c59aff 68%,transparent 73%)}
+.glow{position:absolute;inset:-6%;border-radius:50%;pointer-events:none;opacity:var(--lift,0);
+  background:radial-gradient(circle,transparent 58%,rgba(255,255,255,.75) 66%,transparent 72%);filter:blur(6px)}
+.scribble{position:absolute;inset:-9%;width:118%;height:118%;pointer-events:none;overflow:visible}
+.scribble path{fill:none;stroke:var(--ink);stroke-width:.55;stroke-linecap:round;stroke-dasharray:420;stroke-dashoffset:420;transition:stroke-dashoffset .9s cubic-bezier(.6,0,.2,1)}
+.scribble text{font-family:var(--hand);font-size:5.5px;fill:var(--ink);opacity:0;transition:opacity .3s .5s}
+.disc.hov .scribble path{stroke-dashoffset:0}.disc.hov .scribble text{opacity:1}
+
+.chances{position:fixed;left:0;right:0;bottom:4vh;display:flex;justify-content:center;gap:clamp(18px,4.5vw,72px);z-index:15;align-items:flex-end}
+.ch{text-align:center;transition:opacity .3s}
+.ch .st{font-size:14px;letter-spacing:3px}
+.ch .lb{display:block;margin:8px 0 6px}
+.ch .big{font-family:var(--serif);font-size:clamp(22px,2.5vw,36px);text-transform:uppercase;letter-spacing:-.05em;line-height:1}
+.ch:hover .big{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:6px}
+.ch.used{opacity:.35}
+.ans{border:1px solid var(--ink);border-radius:99px;padding:14px 30px 13px;font-family:var(--serif);font-size:clamp(18px,1.7vw,24px);text-transform:uppercase;letter-spacing:-.03em;align-self:center;transition:.25s}
+.ans:hover{background:var(--ink);color:var(--bg)}
+.arrow{position:fixed;top:50%;z-index:15;font-family:var(--serif);font-size:42px;color:var(--mute);padding:20px;transition:color .2s}
+.arrow:hover{color:var(--ink)}#prev{left:6px}#next{right:6px}
+.tune{position:fixed;right:22px;top:26px;z-index:20;display:flex;gap:6px;align-items:center;color:var(--mute)}
+.tune button{border:1px solid #c9c7c4;padding:0 6px;font-family:var(--mono);line-height:16px}
+.tune b{color:var(--ink);font-weight:400}
+
+#intro{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:var(--bg);transition:opacity .8s,transform 1s cubic-bezier(.7,0,.2,1)}
+#intro.gone{opacity:0;transform:scale(1.05);pointer-events:none}
+#intro h1{font-family:var(--serif);font-weight:400;text-transform:uppercase;font-size:14vw;letter-spacing:-.065em;line-height:.82;text-align:center}
+#intro h1 span{display:block;overflow:hidden}
+#intro h1 span>span{display:inline-block;animation:rise 1.2s cubic-bezier(.2,.8,.2,1) both}
+#intro h1 .the{font-style:italic;font-size:.36em;letter-spacing:-.02em;text-transform:lowercase;margin:.02em 0 .06em}
+#intro .sub{margin:28px 0 26px;text-align:center}
+#intro .wrap{text-align:center}
+</style>
+</head>
+<body>
+
+<section id="intro"><div class="wrap">
+  <h1><span><span>Get</span></span><span class="the"><span style="animation-delay:.15s">the</span></span><span><span style="animation-delay:.3s">Song</span></span></h1>
+  <p class="sub mono">1 секунда · 2 секунды · 3 секунды</p>
+  <button class="ans" id="go">Начать</button>
+</div></section>
+
+<nav class="top">
+  <span class="logo">G/S</span>
+  <span class="on">Tracks</span>
+  <span class="dim" id="count">01 / 39</span>
+  <button id="idxBtn">Index ⌄</button>
+</nav>
+<div id="index"></div>
+
+<div class="tune mono"><span id="warn"></span>угадка <b id="st">0</b>с<button data-k="s" data-d="-1">−</button><button data-k="s" data-d="1">+</button>&nbsp; ответ <b id="at">0</b>с<button data-k="a" data-d="-1">−</button><button data-k="a" data-d="1">+</button></div>
+
+<div class="info">
+  <div id="title"></div>
+  <div class="row mono">Artist<b id="iA"></b></div>
+  <div class="row mono">Year<b id="iY"></b></div>
+  <div class="row mono">Album<b id="iL"></b></div>
+</div>
+
+<div id="stage"></div>
+<button class="arrow" id="prev">‹</button><button class="arrow" id="next">›</button>
+
+<div class="chances">
+  <button class="ch" data-s="1"><span class="st">★★★</span><span class="lb mono">Шанс 01</span><span class="big">1 секунда</span></button>
+  <button class="ch" data-s="2"><span class="st">★★</span><span class="lb mono">Шанс 02</span><span class="big">2 секунды</span></button>
+  <button class="ch" data-s="3"><span class="st">★</span><span class="lb mono">Шанс 03</span><span class="big">3 секунды</span></button>
+  <button class="ans" id="ans">Ответ</button>
+</div>
+
+<div id="yt" style="position:fixed;left:-300px;top:0;width:200px;height:200px"></div>
+<audio id="au" preload="auto"></audio>
+
+<script>
+/* t — название, a — исполнитель, y — YouTube id, s — секунда старта угадки (припев),
+   ans — секунда старта ответа (если нет, = s), q — свой запрос для поиска обложки, art — своя обложка */
+const SONGS = [
+  {t:"Toxic",a:"Britney Spears",y:"LOZuxwVk7TU",s:66},
+  {t:"APT.",a:"ROSÉ & Bruno Mars",y:"ekr2nIex040",s:30},
+  {t:"Good Luck, Babe!",a:"Chappell Roan",y:"1RKqOmSkGgM",s:136},
+  {t:"Хлопья летят наверх",a:"FEDUK",y:"SkCsBCjcJwg",s:47},
+  {t:"Hips Don't Lie",a:"Shakira",y:"DUT5rEU6pqM",s:22},
+  {t:"Gimme! Gimme! Gimme!",a:"ABBA",y:"XEjLoHdbVeE",s:64},
+  {t:"Debut",a:"KATSEYE",y:"kG0z7hwY3as",s:40},
+  {t:"Мокрые кроссы",a:"Тима Белорусских",y:"48Heq9b3UNU",s:54},
+  {t:"Espresso",a:"Sabrina Carpenter",y:"eVli-tstM5E",s:24},
+  {t:"360",a:"Charli xcx",y:"WJW-VvmRKsE",s:117},
+  {t:"All the Things She Said",a:"t.A.T.u.",y:"8mGBaXPlri8",s:82,q:"tATu All the Things She Said"},
+  {t:"Tell Me",a:"Wonder Girls",y:"BlHv3BbBv6A",s:178},
+  {t:"Uptown Funk",a:"Mark Ronson ft. Bruno Mars",y:"OPf0YbXqDm0",s:27},
+  {t:"Die With A Smile",a:"Lady Gaga & Bruno Mars",y:"kPa7bsKwL-c",s:38},
+  {t:"Diva",a:"Beyoncé",y:"rNM5HW13_O8",s:30},
+  {t:"Don't Cha",a:"The Pussycat Dolls",y:"YNSxNsr4wmA",s:61},
+  {t:"Sweater Weather",a:"The Neighbourhood",y:"GCdwKhTtNNw",s:51},
+  {t:"What is Love?",a:"TWICE",y:"i0p1bmr0EmE",s:101},
+  {t:"Fame is a Gun",a:"Addison Rae",y:"TkwZ2uQu2hE",s:35},
+  {t:"TiK ToK",a:"Kesha",y:"iP6XpLQM2Cs",s:40},
+  {t:"24 на 7",a:"FACE",y:"O7heDmZV-JY",s:20},
+  {t:"Rich Girl",a:"Gwen Stefani ft. Eve",y:"9rlNpWYQunY",s:34},
+  {t:"Levitating",a:"Dua Lipa",y:"ovG2QwiObhk",s:20},
+  {t:"Flaming Hot Cheetos",a:"Clairo",y:"-xdW26QucJk",s:10},
+  {t:"Nicole Kidman",a:"ADÉLA",y:"3sB4Iv_tM7U",s:85},
+  {t:"Династия",a:"VILLIAN & madk1d",y:"J7NFL-eOxiQ",s:60,art:"covers/dinastiya.webp",year:"2025",album:"Династия"},
+  {t:"Bad Romance",a:"Lady Gaga",y:"qrO4YZeyl0I",s:250},
+  {t:"Birds of a Feather",a:"Billie Eilish",y:"V9PVRfjEBTI",s:66},
+  {t:"Loser",a:"Beck",y:"YgSPaXgAdzE",s:23},
+  {t:"Single Ladies",a:"Beyoncé",y:"4m1EFMoRFvY",s:32},
+  {t:"Северное сияние",a:"Иван Дорн",y:"k5yhnd395-g",s:22},
+  {t:"Я тебя могну",a:"ЦУЕФА",y:"3_S6MxP2NIc",s:41},
+  {t:"Waka Waka",a:"Shakira",y:"pRpeEdMmmQ0",s:60},
+  {t:"From The Start",a:"Laufey",y:"lSD_L-xic9o",s:46},
+  {t:"Reflections",a:"The Neighbourhood",y:"GJNdR_MKuDM",s:37},
+  {t:"Blinding Lights",a:"The Weeknd",y:"4NRXx6U8ABQ",s:139},
+  {t:"Медлячок",a:"Баста",y:"t1-yL-xvklc",s:0,ans:54,q:"Баста Выпускной Медлячок"},
+  {t:"like JENNIE",a:"JENNIE",y:"JSFG-IE8n_c",s:60},
+  {t:"Jingle Bells",a:"Frank Sinatra",y:"hLf0-lro8X8",s:28},
+];
+
+const $=s=>document.querySelector(s), au=$('#au'), N=SONGS.length;
+const meta=JSON.parse(localStorage.gts3_meta||'{}'), tune=JSON.parse(localStorage.gts2_tune||'{}'), done=new Set();
+let i=0, revealed=false, job=null, yt=null, ytReady=false, priming=false;
+const pad=n=>String(n).padStart(2,'0'), key=s=>s.y;
+const sOf=s=>tune[key(s)+'s'] ?? s.s ?? 0, aOf=s=>tune[key(s)+'a'] ?? s.ans ?? sOf(s);
+
+/* ---------- covers (iTunes) ---------- */
+function jsonp(url){return new Promise((res,rej)=>{const cb='cb'+Math.random().toString(36).slice(2),sc=document.createElement('script');
+  window[cb]=d=>{res(d);delete window[cb];sc.remove()};sc.onerror=rej;sc.src=url+'&callback='+cb;document.head.appendChild(sc);setTimeout(rej,8000)})}
+async function look(s){
+  if(s.art) return {art:s.art,year:s.year,album:s.album};
+  if(meta[key(s)]) return meta[key(s)];
+  try{const d=await jsonp('https://itunes.apple.com/search?entity=song&limit=10&term='+encodeURIComponent(s.q||(s.t+' '+s.a.split(/ ft\.| &/)[0])));
+    const n=x=>x.toLowerCase().replace(/[^a-zа-яё0-9]/g,''), a=n(s.a.split(/ ft\.|&/)[0]), t=n(s.t);
+    const sc=r=>(a&&n(r.artistName).includes(a)?2:0)+(n(r.trackName)===t?1:0)-(/remix|live/i.test(r.trackName)?1:0);
+    const r=d.results.sort((x,y)=>sc(y)-sc(x))[0]; if(!r) return {};
+    meta[key(s)]={art:r.artworkUrl100.replace('100x100bb','800x800bb'),prev:r.previewUrl,year:(r.releaseDate||'').slice(0,4),album:r.collectionName.replace(/ - Single$/,'')};
+    localStorage.gts3_meta=JSON.stringify(meta); return meta[key(s)];
+  }catch(e){return {}}
+}
+
+/* ---------- discs ---------- */
+const SCRIB=['M50,9 C76,6 95,26 93,52 C91,79 70,94 47,92 C22,90 6,71 8,47 C10,24 30,10 55,11 C64,12 70,15 74,18',
+             'M48,8 C24,9 7,29 9,53 C11,78 33,93 55,91 C80,89 94,68 92,45 C90,22 70,8 44,10 C37,11 31,13 27,16'];
+const discs=SONGS.map((s,j)=>{const d=document.createElement('div');d.className='disc';
+  d.innerHTML=`<div class="spin"><div class="face"><em>${pad(j+1)}</em><small>Get the Song</small></div><div class="art"></div>
+  <svg class="rim" viewBox="0 0 100 100"><path id="p${j}" d="M50,50 m-44,0 a44,44 0 1,1 88,0 a44,44 0 1,1 -88,0" fill="none"/><text><textPath href="#p${j}">track ${pad(j+1)} ✦ get the song ✦ 1 · 2 · 3 seconds ✦ who is it? ✦ track ${pad(j+1)} ✦ get the song ✦</textPath></text></svg>
+  <div class="hub"></div></div><div class="sheen"></div><div class="glow"></div>
+  <svg class="scribble" viewBox="0 0 100 100"><path d="${SCRIB[j%2]}"/><text x="${j%2?2:72}" y="${j%2?14:12}">${j%2?'this one?':'play me'}</text></svg>`;
+  $('#stage').appendChild(d);
+  d.onpointerenter=()=>d.classList.add('hov');d.onpointerleave=()=>d.classList.remove('hov');
+  return {el:d,spin:d.querySelector('.spin'),lift:0,liftV:0,rot:0}});
+
+/* physics: spring carousel + cursor tilt + light */
+let pos=0,vel=0,mx=0,my=0,tx=0,ty=0,drag=null,last=performance.now();
+addEventListener('pointermove',e=>{tx=e.clientX/innerWidth-.5;ty=e.clientY/innerHeight-.5;
+  if(drag){const dx=e.clientX-drag.x;pos=drag.p-dx/(innerWidth*.3);drag.v=(drag.lx-e.clientX)/(innerWidth*.3);drag.lx=e.clientX}});
+$('#stage').onpointerdown=e=>{drag={x:e.clientX,lx:e.clientX,p:pos,v:0,moved:false,t:e.target};$('#stage').classList.add('drag')};
+addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;$('#stage').classList.remove('drag');
+  const target=Math.round(pos+d.v*6);
+  if(Math.abs(e.clientX-d.x)<6){const hit=discs.findIndex(x=>x.el.contains(d.t));if(hit>=0&&hit!==i)return load(hit)}
+  vel=d.v; if(((target%N)+N)%N!==i)load(target);});
+let wheelT=0;addEventListener('wheel',e=>{const n=performance.now();if(n-wheelT<450)return;if(Math.abs(e.deltaY)+Math.abs(e.deltaX)<8)return;wheelT=n;load(i+((e.deltaY||e.deltaX)>0?1:-1))},{passive:true});
+
+function frame(now){
+  const dt=Math.min(32,now-last)/16.67;last=now;
+  if(!drag){vel+=(i-pos)*0.045*dt;vel*=Math.pow(0.82,dt);pos+=vel*dt}
+  mx+=(tx-mx)*0.08*dt;my+=(ty-my)*0.08*dt;
+  const playing=document.body.classList.contains('playing');
+  discs.forEach((D,j)=>{const d=j-pos,ad=Math.abs(d),el=D.el;
+    if(ad>3.6){el.style.visibility='hidden';return}el.style.visibility='';
+    const hov=el.classList.contains('hov')?1:0;
+    D.liftV+=(hov-D.lift)*0.12*dt;D.liftV*=Math.pow(0.78,dt);D.lift+=D.liftV*dt;
+    const near=Math.max(0,1-ad);
+    el.style.transform=`translate(-50%,-50%) translate3d(${d*30}vw,${-d*11}vw,${(d>0?d*60:d*170)+D.lift*70}px)
+      rotateX(${34-my*18*(.4+near)-D.lift*6}deg) rotateY(${-24+d*3+mx*26*(.4+near)}deg) rotateZ(${-6+d*6}deg)`;
+    el.style.zIndex=50-Math.round(ad*10);el.style.setProperty('--lift',Math.max(0,D.lift).toFixed(3));
+    /* light follows the cursor */
+    const ang=Math.atan2(my*innerHeight-(-d*11/100*innerWidth*0.3),mx*innerWidth-d*30/100*innerWidth)*57.3;
+    el.style.setProperty('--ang',(ang+D.rot*.15).toFixed(1)+'deg');
+    el.style.setProperty('--hx',(50+mx*80-d*10)+'%');el.style.setProperty('--hy',(50+my*80+d*6)+'%');
+    if(playing&&j===i)D.rot+=4.2*dt;D.spin.style.transform=`rotate(${D.rot}deg)`;
+  });
+  requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+
+/* ---------- info ---------- */
+function setTitle(txt){const el=$('#title'),L=Math.max(...txt.split(' ').map(w=>w.length));
+  el.style.fontSize=Math.min(64,Math.max(30,420/Math.max(L,txt.length/2)))+'px';
+  el.innerHTML=txt.split(' ').map((w,k)=>`<span class="w"><span style="animation-delay:${k*.06}s">${w}</span></span>`).join('')}
+const setRow=(id,v,dl=0)=>$(id).innerHTML=`<span style="animation-delay:${dl}s">${v}</span>`;
+
+function load(n){
+  stop(); const nn=((n%N)+N)%N; pos+=nn-n; i=nn; revealed=false; const s=SONGS[i];
+  setTitle('Track '+pad(i+1)); setRow('#iA','?'); setRow('#iY','—',.05); setRow('#iL','—',.1);
+  document.querySelectorAll('.ch').forEach(b=>b.classList.remove('used'));
+  $('#count').textContent=pad(i+1)+' / '+N; $('#st').textContent=sOf(s); $('#at').textContent=aOf(s);
+  renderIndex(); prime(); look(s); if(SONGS[i+1]) look(SONGS[i+1]);
+}
+async function reveal(){
+  const s=SONGS[i]; revealed=true; done.add(i); renderIndex();
+  setTitle(s.t); setRow('#iA',s.a,.1);
+  const m=await look(s); setRow('#iY',m.year||'—',.18); setRow('#iL',m.album||s.t,.26);
+  const d=discs[i].el; if(m.art) d.querySelector('.art').style.backgroundImage=`url("${m.art}")`;
+  d.querySelector('textPath').textContent=`${s.a} ✦ ${s.t} ✦ ${m.year||''} ✦ ${s.a} ✦ ${s.t} ✦ ${m.year||''} ✦`;
+  d.classList.add('rev'); discs[i].liftV+=.35; play(20,aOf(s));
+}
+function renderIndex(){$('#index').innerHTML=SONGS.map((s,j)=>`<button class="${j===i?'cur':''} ${done.has(j)?'done':''}" onclick="load(${j});$('#index').classList.remove('open')">${pad(j+1)}</button>`).join('')}
+
+/* ---------- playback: YouTube full track, iTunes preview as fallback ---------- */
+const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';document.head.appendChild(tag);
+window.onYouTubeIframeAPIReady=()=>{yt=new YT.Player('yt',{width:200,height:200,playerVars:{controls:0,playsinline:1,disablekb:1,rel:0},
+  events:{onReady:()=>{ytReady=true;prime()},onStateChange:e=>{if(e.data===1&&priming){priming=false;yt.pauseVideo();yt.unMute()}},
+    onError:()=>{SONGS[i].fail=true;priming=false;$('#warn').textContent='превью · '}}})};
+function prime(){const s=SONGS[i];$('#warn').textContent=s.fail||!ytReady?'превью · ':'';
+  if(!ytReady||s.fail)return; priming=true; yt.mute(); yt.loadVideoById({videoId:s.y,startSeconds:sOf(s)})}
+const useYT=()=>ytReady&&!SONGS[i].fail;
+async function play(sec,from){
+  stop(); priming=false; document.body.classList.add('playing');
+  const getT=()=>useYT()?yt.getCurrentTime():au.currentTime;
+  if(useYT()){yt.unMute();yt.seekTo(from,true);yt.playVideo()}
+  else{const m=await look(SONGS[i]);if(!m.prev){stop();return}from=0;if(au.src!==m.prev)au.src=m.prev;au.currentTime=0;au.play()}
+  const t0=performance.now(),me={};job=me;
+  const tick=()=>{if(job!==me)return;const t=getT();
+    if((t>=from+sec&&t<from+sec+5)||performance.now()-t0>sec*1000+8000)return stop();requestAnimationFrame(tick)};tick();
+}
+function stop(){job=null;document.body.classList.remove('playing');try{yt&&yt.pauseVideo()}catch(e){}au.pause()}
+
+/* ---------- controls ---------- */
+document.querySelectorAll('.ch').forEach(b=>b.onclick=()=>{b.classList.add('used');play(+b.dataset.s,sOf(SONGS[i]))});
+$('#ans').onclick=()=>revealed?play(20,aOf(SONGS[i])):reveal();
+$('#next').onclick=()=>load(i+1);$('#prev').onclick=()=>load(i-1);
+$('#idxBtn').onclick=()=>$('#index').classList.toggle('open');
+document.querySelectorAll('.tune button').forEach(b=>b.onclick=()=>{const s=SONGS[i],k=key(s)+b.dataset.k;
+  tune[k]=Math.max(0,(b.dataset.k==='s'?sOf(s):aOf(s))+ +b.dataset.d);localStorage.gts2_tune=JSON.stringify(tune);
+  $('#st').textContent=sOf(s);$('#at').textContent=aOf(s);if(b.dataset.k==='s')prime()});
+$('#go').onclick=()=>$('#intro').classList.add('gone');
+addEventListener('keydown',e=>{
+  if(!$('#intro').classList.contains('gone')){if(e.key==='Enter'||e.key===' ')$('#go').click();return}
+  if(['1','2','3'].includes(e.key))document.querySelector(`.ch[data-s="${e.key}"]`).click();
+  else if(e.key===' '||e.key==='Enter'){e.preventDefault();$('#ans').click()}
+  else if(e.key==='ArrowRight')load(i+1);else if(e.key==='ArrowLeft')load(i-1);
+  else if(e.key==='Escape')stop();else if(e.key==='f')document.documentElement.requestFullscreen?.();
+});
+load(0);
+</script>
+</body>
+</html>
