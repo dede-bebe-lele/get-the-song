@@ -250,12 +250,14 @@ function load(n){
   renderIndex(); spLook(s); if(SONGS[i+1])spLook(SONGS[i+1]); probe(s); if(SONGS[i+1])probe(SONGS[i+1]); assign(); look(s); if(SONGS[i+1]) look(SONGS[i+1]);
 }
 async function reveal(){
-  const s=SONGS[i]; revealed=true; done.add(i); renderIndex();
-  setTitle(s.t); setRow('#iA',s.a,.1);
-  const m=await look(s); setRow('#iY',m.year||'—',.18); setRow('#iL',m.album||s.t,.26);
-  const d=discs[i].el; if(m.art) d.querySelector('.art').style.backgroundImage=`url("${m.art}")`;
-  d.querySelector('textPath').textContent=`${s.a} ✦ ${s.t} ✦ ${m.year||''} ✦ ${s.a} ✦ ${s.t} ✦ ${m.year||''} ✦`;
-  d.classList.add('rev'); discs[i].liftV+=.35; play(20,aOf(s));
+  const s=SONGS[i];if(revealed)return;revealed=true;done.add(i);renderIndex();
+  const m=await look(s),D=discs[i],d=D.el;
+  if(m.art){d.querySelector('.art').style.backgroundImage=`url("${m.art}")`;new Image().src=m.art}
+  let shown=false;const show=()=>{if(shown||SONGS[i]!==s)return;shown=true;
+    setTitle(s.t);setRow('#iA',s.a,.1);setRow('#iY',m.year||'—',.18);setRow('#iL',m.album||s.t,.26);
+    d.querySelector('textPath').textContent=`${s.a} ✦ ${s.t} ✦ ${m.year||''} ✦ ${s.a} ✦ ${s.t} ✦ ${m.year||''} ✦`;
+    d.classList.add('rev');D.liftV+=.35};
+  play(20,aOf(s),show);setTimeout(show,10000);
 }
 function renderIndex(){$('#index').innerHTML=SONGS.map((s,j)=>`<button class="${j===i?'cur':''} ${done.has(j)?'done':''}" onclick="load(${j});$('#index').classList.remove('open')">${pad(j+1)}</button>`).join('')}
 
@@ -263,7 +265,8 @@ function renderIndex(){$('#index').innerHTML=SONGS.map((s,j)=>`<button class="${
 /* Two hidden players: the current song and the next one load in advance, muted,
    and keep playing until any YouTube ad is over; only then the song is "ready". */
 const P=[];
-const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';document.head.appendChild(tag);
+/* after a Spotify login YouTube is not loaded at all */
+if(!sp.tok){const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';document.head.appendChild(tag)}
 window.onYouTubeIframeAPIReady=()=>['ytA','ytB'].forEach(id=>{const p={idx:-1,ready:false,poll:null,ok:false};P.push(p);
   p.yt=new YT.Player(id,{width:200,height:200,playerVars:{controls:0,playsinline:1,disablekb:1,rel:0},
     events:{onReady:()=>{p.ok=true;if(P.length===2&&P.every(x=>x.ok)){ytReady=true;assign()}},
@@ -280,23 +283,32 @@ function assign(){if(sp.on||!ytReady)return status();const nx=(i+1)%N;
 const curP=()=>P.find(p=>p.idx===i);
 /* own mp3: songs/<title>.mp3 is used instead of YouTube when it exists */
 function probe(s){if('local' in s)return;s.local=null;const a=new Audio();a.preload='metadata';a.onloadedmetadata=()=>{s.local=a.src;status()};a.src='songs/'+encodeURIComponent(s.t)+'.mp3'}
-function status(){const p=curP(),s=SONGS[i];$('#warn').textContent=s.local?'● mp3 · ':sp.on?(s.uri?'● spotify · ':'○ spotify… · '):!ytReady||s.fail?'превью · ':(p&&p.ready?'● готово · ':'○ загрузка · ')}
-async function play(sec,from){
-  stop();const me={};job=me;document.body.classList.add('playing');let getT;
+function status(){const p=curP(),s=SONGS[i];$('#warn').textContent=s.local?'● mp3 · ':sp.on?(sp.ready&&sp.readyUri===s.uri?'● spotify · ':'○ загрузка · '):!ytReady||s.fail?'превью · ':(p&&p.ready?'● готово · ':'○ загрузка · ')}
+const waitFor=(ok,ms)=>new Promise(r=>{const t0=performance.now(),w=setInterval(()=>{const v=ok();if(v||performance.now()-t0>ms){clearInterval(w);r(v)}},60)});
+async function play(sec,from,onStart){
+  stop();const me={};job=me;let getT,started=false;
+  const go=()=>{if(started)return;started=true;document.body.classList.add('playing');onStart&&onStart()};
   const p=curP(),s=SONGS[i];
   if(s.local){if(au.src!==s.local)au.src=s.local;au.currentTime=from;au.play();getT=()=>au.currentTime}
-  else if(sp.on&&s.uri){await spPlay(s.uri,from);if(job!==me)return;getT=spPos}
+  else if(sp.on&&s.uri){
+    if(!(sp.ready&&sp.readyUri===s.uri)){$('#warn').textContent='○ загрузка · ';
+      if(!await waitFor(()=>job!==me||(sp.ready&&sp.readyUri===s.uri),7000)&&job===me){spPrime(s);await waitFor(()=>job!==me||(sp.ready&&sp.readyUri===s.uri),9000)}
+      if(job!==me)return;status()}
+    await sp.player.seek(Math.round(from*1000));await sp.player.resume();
+    const st=await spWaitPlaying(()=>job===me,s.uri);if(!st||job!==me)return;
+    go();const left=sec*1000-Math.max(0,st.position-from*1000);setTimeout(()=>{if(job===me)stop()},left);return}
   else if(ytReady&&!s.fail&&p){
     if(!p.ready){$('#warn').textContent='○ ждём, идёт реклама · ';
-      await new Promise(r=>{const w=setInterval(()=>{if(p.ready||job!==me){clearInterval(w);r()}},150)});if(job!==me)return}
-    if(s.fail)return play(sec,from);
-    const y=p.yt;y.unMute();y.seekTo(from,true);y.playVideo();getT=()=>y.getCurrentTime()}
-  else{const m=await look(s);if(!m.prev||job!==me){stop();return}from=0;if(au.src!==m.prev)au.src=m.prev;au.currentTime=0;au.play();getT=()=>au.currentTime}
+      await waitFor(()=>p.ready||job!==me,120000);if(job!==me)return}
+    if(s.fail)return play(sec,from,onStart);
+    const y=p.yt;y.unMute();y.seekTo(from,true);y.playVideo();getT=()=>y.getPlayerState()===1?y.getCurrentTime():-1}
+  else{const m=await look(s);if(!m.prev||job!==me){stop();return}from=0;if(au.src!==m.prev)au.src=m.prev;au.currentTime=0;au.play();getT=()=>au.paused?-1:au.currentTime}
   const t0=performance.now();
   const tick=()=>{if(job!==me)return;const t=getT();
-    if((t>=from+sec&&t<from+sec+5)||performance.now()-t0>sec*1000+8000)return stop();requestAnimationFrame(tick)};tick();
+    if(t>=from-0.15&&t<from+sec)go();
+    if((t>=from+sec&&t<from+sec+5)||performance.now()-t0>sec*1000+9000)return stop();requestAnimationFrame(tick)};tick();
 }
-function stop(){job=null;sp.want=0;if(sp.on)sp.player.pause().catch(()=>{});document.body.classList.remove('playing');const p=curP();try{p&&p.ready&&p.yt.pauseVideo()}catch(e){}au.pause()}
+function stop(){job=null;if(sp.on&&sp.ready)sp.player.pause().catch(()=>{});document.body.classList.remove('playing');const p=curP();try{p&&p.ready&&p.yt.pauseVideo()}catch(e){}au.pause()}
 
 /* ---------- Spotify Premium: full songs, no ads ---------- */
 const SP_ID='692e5901babf4b8aa0203e3174001fe4', SP_REDIR='https://dede-bebe-lele.github.io/get-the-song/';
@@ -323,19 +335,24 @@ async function spInit(){
     sp.player.addListener('ready',({device_id})=>{sp.dev=device_id;sp.on=true;spMsg('✓ Spotify подключён');load(i)});
     sp.player.addListener('not_ready',()=>{sp.on=false;status()});
     ['initialization_error','authentication_error','account_error'].forEach(ev=>sp.player.addListener(ev,e=>{sp.on=false;spMsg('Spotify: '+e.message)}));
-    sp.player.addListener('player_state_changed',st=>{if(!st||!sp.want)return;if(!sp.st&&(st.paused||Math.abs(st.position-sp.want)>2500))return;
-      sp.st={p:st.position,paused:st.paused,at:performance.now()}});
-    sp.player.connect()};
+        sp.player.connect()};
   const t=document.createElement('script');t.src='https://sdk.scdn.co/spotify-player.js';document.head.appendChild(t)}
-async function spLook(s){if(!sp.on||s.uri)return status();if(sp.uris[key(s)]){s.uri=sp.uris[key(s)];return status()}
+async function spLook(s){if(!sp.on)return status();if(!s.uri&&sp.uris[key(s)])s.uri=sp.uris[key(s)];if(s.uri){if(s===SONGS[i])spPrime(s);return status()}
   try{const d=await (await spApi('/search?type=track&limit=10&q='+encodeURIComponent(s.q||s.t+' '+s.a.split(/ ft\.| &/)[0]))).json();
     const n=x=>x.toLowerCase().replace(/[^a-zа-яё0-9]/g,''),a=n(s.a.split(/ ft\.|&/)[0]),t=n(s.t);
     const sc=r=>(r.artists.some(x=>n(x.name).includes(a)||a.includes(n(x.name)))?2:0)+(n(r.name).startsWith(t)?1:0)-(/remix|live|sped|slowed|karaoke|instrumental/i.test(r.name)?3:0);
     const r=d.tracks.items.sort((x,y)=>sc(y)-sc(x))[0];if(r){s.uri=r.uri;sp.uris[key(s)]=r.uri;localStorage.gts_spuri=JSON.stringify(sp.uris)}}catch(e){}
-  status()}
-async function spPlay(uri,from){sp.st=null;sp.want=Math.round(from*1000);try{sp.player.activateElement&&await sp.player.activateElement()}catch(e){}
-  await spApi('/me/player/play?device_id='+sp.dev,{method:'PUT',body:JSON.stringify({uris:[uri],position_ms:sp.want})})}
-const spPos=()=>sp.st&&!sp.st.paused?(sp.st.p+performance.now()-sp.st.at)/1000:-1;
+  if(s.uri&&s===SONGS[i])spPrime(s);status()}
+async function spWaitPlaying(alive,uri){const t0=performance.now();
+  while(alive()&&performance.now()-t0<7000){const st=await sp.player.getCurrentState().catch(()=>null);const c=st&&st.track_window.current_track;
+    if(st&&!st.paused&&c&&(c.uri===uri||(c.linked_from&&c.linked_from.uri===uri)))return st;await new Promise(r=>setTimeout(r,50))}return null}
+async function spPrime(s){if(!sp.on||!s.uri)return;const tok={};sp.prime=tok;sp.ready=false;status();
+  try{try{sp.player.activateElement&&await sp.player.activateElement()}catch(e){}
+    await sp.player.setVolume(0);
+    await spApi('/me/player/play?device_id='+sp.dev,{method:'PUT',body:JSON.stringify({uris:[s.uri],position_ms:Math.round(sOf(s)*1000)})});
+    if(!await spWaitPlaying(()=>sp.prime===tok,s.uri)||sp.prime!==tok)return;
+    await sp.player.pause();await sp.player.seek(Math.round(sOf(s)*1000));await sp.player.setVolume(1);
+    sp.ready=true;sp.readyUri=s.uri;status()}catch(e){}}
 $('#spBtn').onclick=spLogin;
 spInit();
 
@@ -346,7 +363,7 @@ $('#next').onclick=()=>load(i+1);$('#prev').onclick=()=>load(i-1);
 $('#idxBtn').onclick=()=>$('#index').classList.toggle('open');
 document.querySelectorAll('.tune button').forEach(b=>b.onclick=()=>{const s=SONGS[i],k=tk(s)+b.dataset.k;
   tune[k]=Math.max(0,(b.dataset.k==='s'?sOf(s):aOf(s))+ +b.dataset.d);localStorage.gts2_tune=JSON.stringify(tune);
-  $('#st').textContent=sOf(s);$('#at').textContent=aOf(s);const p=curP();if(b.dataset.k==='s'&&p&&p.ready&&!s.fail)p.yt.seekTo(sOf(s),true)});
+  $('#st').textContent=sOf(s);$('#at').textContent=aOf(s);const p=curP();if(b.dataset.k==='s'){if(sp.on&&sp.ready)sp.player.seek(Math.round(sOf(s)*1000));else if(p&&p.ready&&!s.fail)p.yt.seekTo(sOf(s),true)}});
 $('#go').onclick=()=>$('#intro').classList.add('gone');
 addEventListener('keydown',e=>{
   if(!$('#intro').classList.contains('gone')){if(e.key==='Enter'||e.key===' ')$('#go').click();return}
