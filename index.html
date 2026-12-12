@@ -91,6 +91,7 @@ nav.top .dim{color:var(--mute)}
   <h1><span><span>Get</span></span><span class="the"><span style="animation-delay:.15s">the</span></span><span><span style="animation-delay:.3s">Song</span></span></h1>
   <p class="sub mono">1 секунда · 2 секунды · 3 секунды</p>
   <button class="ans" id="go">Начать</button>
+  <button class="mono" id="spBtn" style="display:block;margin:22px auto 0;text-decoration:underline;text-underline-offset:4px">Войти через Spotify</button>
 </div></section>
 
 <nav class="top">
@@ -101,7 +102,7 @@ nav.top .dim{color:var(--mute)}
 </nav>
 <div id="index"></div>
 
-<div class="tune mono"><span id="warn"></span>угадка <b id="st">0</b>с<button data-k="s" data-d="-1">−</button><button data-k="s" data-d="1">+</button>&nbsp; ответ <b id="at">0</b>с<button data-k="a" data-d="-1">−</button><button data-k="a" data-d="1">+</button></div>
+<div class="tune mono"><span id="warn"></span>угадка <b id="st">0</b>с<button data-k="s" data-d="-5">«</button><button data-k="s" data-d="-1">−</button><button data-k="s" data-d="1">+</button><button data-k="s" data-d="5">»</button>&nbsp; ответ <b id="at">0</b>с<button data-k="a" data-d="-5">«</button><button data-k="a" data-d="-1">−</button><button data-k="a" data-d="1">+</button><button data-k="a" data-d="5">»</button></div>
 
 <div class="info">
   <div id="title"></div>
@@ -171,7 +172,9 @@ const $=s=>document.querySelector(s), au=$('#au'), N=SONGS.length;
 const meta=JSON.parse(localStorage.gts3_meta||'{}'), tune=JSON.parse(localStorage.gts2_tune||'{}'), done=new Set();
 let i=0, revealed=false, job=null, yt=null, ytReady=false, priming=false;
 const pad=n=>String(n).padStart(2,'0'), key=s=>s.y;
-const sOf=s=>tune[key(s)+'s'] ?? s.s ?? 0, aOf=s=>tune[key(s)+'a'] ?? s.ans ?? sOf(s);
+const sp={on:false,tok:JSON.parse(localStorage.gts_sp||'null'),uris:JSON.parse(localStorage.gts_spuri||'{}'),st:null,want:0};
+const tk=s=>(sp.on?'sp':'')+key(s);
+const sOf=s=>tune[tk(s)+'s'] ?? s.s ?? 0, aOf=s=>tune[tk(s)+'a'] ?? s.ans ?? sOf(s);
 
 /* ---------- covers (iTunes) ---------- */
 function jsonp(url){return new Promise((res,rej)=>{const cb='cb'+Math.random().toString(36).slice(2),sc=document.createElement('script');
@@ -244,7 +247,7 @@ function load(n){
   setTitle('Track '+pad(i+1)); setRow('#iA','?'); setRow('#iY','—',.05); setRow('#iL','—',.1);
   document.querySelectorAll('.ch').forEach(b=>b.classList.remove('used'));
   $('#count').textContent=pad(i+1)+' / '+N; $('#st').textContent=sOf(s); $('#at').textContent=aOf(s);
-  renderIndex(); probe(s); if(SONGS[i+1])probe(SONGS[i+1]); assign(); look(s); if(SONGS[i+1]) look(SONGS[i+1]);
+  renderIndex(); spLook(s); if(SONGS[i+1])spLook(SONGS[i+1]); probe(s); if(SONGS[i+1])probe(SONGS[i+1]); assign(); look(s); if(SONGS[i+1]) look(SONGS[i+1]);
 }
 async function reveal(){
   const s=SONGS[i]; revealed=true; done.add(i); renderIndex();
@@ -271,17 +274,18 @@ function primeP(p,idx){clearInterval(p.poll);p.idx=idx;p.ready=false;const s=SON
     if(stt===1&&y.getDuration()>80&&t>=st+.3&&t<st+40){clearInterval(p.poll);y.pauseVideo();y.seekTo(st,true);p.ready=true;status()}
     else if(stt!==1&&stt!==3)y.playVideo();
   }catch(e){}},250)}
-function assign(){if(!ytReady)return status();const nx=(i+1)%N;
+function assign(){if(sp.on||!ytReady)return status();const nx=(i+1)%N;
   let cur=P.find(p=>p.idx===i);if(!cur){cur=P.find(p=>p.idx!==nx)||P[0];primeP(cur,i)}
   const other=P.find(p=>p!==cur);if(other.idx!==nx)primeP(other,nx);status()}
 const curP=()=>P.find(p=>p.idx===i);
 /* own mp3: songs/<title>.mp3 is used instead of YouTube when it exists */
 function probe(s){if('local' in s)return;s.local=null;const a=new Audio();a.preload='metadata';a.onloadedmetadata=()=>{s.local=a.src;status()};a.src='songs/'+encodeURIComponent(s.t)+'.mp3'}
-function status(){const p=curP(),s=SONGS[i];$('#warn').textContent=s.local?'● mp3 · ':!ytReady||s.fail?'превью · ':(p&&p.ready?'● готово · ':'○ загрузка · ')}
+function status(){const p=curP(),s=SONGS[i];$('#warn').textContent=s.local?'● mp3 · ':sp.on?(s.uri?'● spotify · ':'○ spotify… · '):!ytReady||s.fail?'превью · ':(p&&p.ready?'● готово · ':'○ загрузка · ')}
 async function play(sec,from){
   stop();const me={};job=me;document.body.classList.add('playing');let getT;
   const p=curP(),s=SONGS[i];
   if(s.local){if(au.src!==s.local)au.src=s.local;au.currentTime=from;au.play();getT=()=>au.currentTime}
+  else if(sp.on&&s.uri){await spPlay(s.uri,from);if(job!==me)return;getT=spPos}
   else if(ytReady&&!s.fail&&p){
     if(!p.ready){$('#warn').textContent='○ ждём, идёт реклама · ';
       await new Promise(r=>{const w=setInterval(()=>{if(p.ready||job!==me){clearInterval(w);r()}},150)});if(job!==me)return}
@@ -292,14 +296,55 @@ async function play(sec,from){
   const tick=()=>{if(job!==me)return;const t=getT();
     if((t>=from+sec&&t<from+sec+5)||performance.now()-t0>sec*1000+8000)return stop();requestAnimationFrame(tick)};tick();
 }
-function stop(){job=null;document.body.classList.remove('playing');const p=curP();try{p&&p.ready&&p.yt.pauseVideo()}catch(e){}au.pause()}
+function stop(){job=null;sp.want=0;if(sp.on)sp.player.pause().catch(()=>{});document.body.classList.remove('playing');const p=curP();try{p&&p.ready&&p.yt.pauseVideo()}catch(e){}au.pause()}
+
+/* ---------- Spotify Premium: full songs, no ads ---------- */
+const SP_ID='692e5901babf4b8aa0203e3174001fe4', SP_REDIR='https://dede-bebe-lele.github.io/get-the-song/';
+const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+async function spLogin(){
+  if(location.href.split(/[?#]/)[0]!==SP_REDIR){location.href=SP_REDIR+'?login=1';return}
+  const v=b64u(crypto.getRandomValues(new Uint8Array(48)));localStorage.gts_spv=v;
+  const ch=b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
+  location.href='https://accounts.spotify.com/authorize?'+new URLSearchParams({client_id:SP_ID,response_type:'code',redirect_uri:SP_REDIR,code_challenge_method:'S256',code_challenge:ch,
+    scope:'streaming user-read-email user-read-private user-modify-playback-state user-read-playback-state'})}
+async function spToken(body){const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:SP_ID,...body})});
+  const d=await r.json();if(!d.access_token)throw d;sp.tok={a:d.access_token,r:d.refresh_token||(sp.tok&&sp.tok.r),exp:Date.now()+d.expires_in*1000-60000};
+  localStorage.gts_sp=JSON.stringify(sp.tok);return sp.tok.a}
+async function spAccess(){if(sp.tok&&Date.now()<sp.tok.exp)return sp.tok.a;if(sp.tok&&sp.tok.r)return spToken({grant_type:'refresh_token',refresh_token:sp.tok.r});throw 'no token'}
+const spApi=async(path,opt={})=>fetch('https://api.spotify.com/v1'+path,{...opt,headers:{Authorization:'Bearer '+await spAccess(),'Content-Type':'application/json'}});
+const spMsg=t=>$('#spBtn').textContent=t;
+async function spInit(){
+  const qs=new URLSearchParams(location.search),code=qs.get('code');
+  if(qs.get('login'))return spLogin();
+  if(code){history.replaceState(null,'',SP_REDIR);try{await spToken({grant_type:'authorization_code',code,redirect_uri:SP_REDIR,code_verifier:localStorage.gts_spv})}catch(e){return spMsg('Spotify: ошибка входа, нажми ещё раз')}}
+  if(!sp.tok)return;
+  spMsg('Spotify: подключаюсь…');
+  window.onSpotifyWebPlaybackSDKReady=()=>{sp.player=new Spotify.Player({name:'Get the Song',getOAuthToken:cb=>spAccess().then(cb,()=>spMsg('Spotify: войди заново')),volume:1});
+    sp.player.addListener('ready',({device_id})=>{sp.dev=device_id;sp.on=true;spMsg('✓ Spotify подключён');load(i)});
+    sp.player.addListener('not_ready',()=>{sp.on=false;status()});
+    ['initialization_error','authentication_error','account_error'].forEach(ev=>sp.player.addListener(ev,e=>{sp.on=false;spMsg('Spotify: '+e.message)}));
+    sp.player.addListener('player_state_changed',st=>{if(!st||!sp.want)return;if(!sp.st&&(st.paused||Math.abs(st.position-sp.want)>2500))return;
+      sp.st={p:st.position,paused:st.paused,at:performance.now()}});
+    sp.player.connect()};
+  const t=document.createElement('script');t.src='https://sdk.scdn.co/spotify-player.js';document.head.appendChild(t)}
+async function spLook(s){if(!sp.on||s.uri)return status();if(sp.uris[key(s)]){s.uri=sp.uris[key(s)];return status()}
+  try{const d=await (await spApi('/search?type=track&limit=10&q='+encodeURIComponent(s.q||s.t+' '+s.a.split(/ ft\.| &/)[0]))).json();
+    const n=x=>x.toLowerCase().replace(/[^a-zа-яё0-9]/g,''),a=n(s.a.split(/ ft\.|&/)[0]),t=n(s.t);
+    const sc=r=>(r.artists.some(x=>n(x.name).includes(a)||a.includes(n(x.name)))?2:0)+(n(r.name).startsWith(t)?1:0)-(/remix|live|sped|slowed|karaoke|instrumental/i.test(r.name)?3:0);
+    const r=d.tracks.items.sort((x,y)=>sc(y)-sc(x))[0];if(r){s.uri=r.uri;sp.uris[key(s)]=r.uri;localStorage.gts_spuri=JSON.stringify(sp.uris)}}catch(e){}
+  status()}
+async function spPlay(uri,from){sp.st=null;sp.want=Math.round(from*1000);try{sp.player.activateElement&&await sp.player.activateElement()}catch(e){}
+  await spApi('/me/player/play?device_id='+sp.dev,{method:'PUT',body:JSON.stringify({uris:[uri],position_ms:sp.want})})}
+const spPos=()=>sp.st&&!sp.st.paused?(sp.st.p+performance.now()-sp.st.at)/1000:-1;
+$('#spBtn').onclick=spLogin;
+spInit();
 
 /* ---------- controls ---------- */
 document.querySelectorAll('.ch').forEach(b=>b.onclick=()=>{b.classList.add('used');play(+b.dataset.s,sOf(SONGS[i]))});
 $('#ans').onclick=()=>revealed?play(20,aOf(SONGS[i])):reveal();
 $('#next').onclick=()=>load(i+1);$('#prev').onclick=()=>load(i-1);
 $('#idxBtn').onclick=()=>$('#index').classList.toggle('open');
-document.querySelectorAll('.tune button').forEach(b=>b.onclick=()=>{const s=SONGS[i],k=key(s)+b.dataset.k;
+document.querySelectorAll('.tune button').forEach(b=>b.onclick=()=>{const s=SONGS[i],k=tk(s)+b.dataset.k;
   tune[k]=Math.max(0,(b.dataset.k==='s'?sOf(s):aOf(s))+ +b.dataset.d);localStorage.gts2_tune=JSON.stringify(tune);
   $('#st').textContent=sOf(s);$('#at').textContent=aOf(s);const p=curP();if(b.dataset.k==='s'&&p&&p.ready&&!s.fail)p.yt.seekTo(sOf(s),true)});
 $('#go').onclick=()=>$('#intro').classList.add('gone');
