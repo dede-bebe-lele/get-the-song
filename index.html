@@ -121,7 +121,7 @@ nav.top .dim{color:var(--mute)}
   <button class="ans" id="ans">Ответ</button>
 </div>
 
-<div style="position:fixed;left:-500px;top:0;width:200px;height:200px;overflow:hidden"><div id="ytA"></div><div id="ytB"></div></div>
+<div style="position:fixed;left:-500px;top:0;width:200px;height:200px;overflow:hidden"><div id="ytA"></div><div id="ytB"></div><div id="ytC"></div><div id="ytD"></div></div>
 <audio id="au" preload="auto"></audio>
 
 <script>
@@ -267,9 +267,9 @@ function renderIndex(){$('#index').innerHTML=SONGS.map((s,j)=>`<button class="${
 const P=[];
 /* after a Spotify login YouTube is not loaded at all */
 if(!sp.tok){const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';document.head.appendChild(tag)}
-window.onYouTubeIframeAPIReady=()=>['ytA','ytB'].forEach(id=>{const p={idx:-1,ready:false,poll:null,ok:false};P.push(p);
+window.onYouTubeIframeAPIReady=()=>['ytA','ytB','ytC','ytD'].forEach(id=>{const p={idx:-1,ready:false,poll:null,ok:false};P.push(p);
   p.yt=new YT.Player(id,{width:200,height:200,playerVars:{controls:0,playsinline:1,disablekb:1,rel:0},
-    events:{onReady:()=>{p.ok=true;if(P.length===2&&P.every(x=>x.ok)){ytReady=true;assign()}},
+    events:{onReady:()=>{p.ok=true;if(P.length===4&&P.every(x=>x.ok)){ytReady=true;assign()}},
       onError:()=>{if(p.idx>=0){SONGS[p.idx].fail=true;p.ready=true;clearInterval(p.poll);status()}}}})});
 function primeP(p,idx){clearInterval(p.poll);p.idx=idx;p.ready=false;const s=SONGS[idx];if(s.fail){p.ready=true;return}
   const st=sOf(s),y=p.yt;y.mute();y.loadVideoById({videoId:s.y,startSeconds:st});
@@ -277,9 +277,9 @@ function primeP(p,idx){clearInterval(p.poll);p.idx=idx;p.ready=false;const s=SON
     if(stt===1&&y.getDuration()>80&&t>=st+.3&&t<st+40){clearInterval(p.poll);y.pauseVideo();y.seekTo(st,true);p.ready=true;status()}
     else if(stt!==1&&stt!==3)y.playVideo();
   }catch(e){}},250)}
-function assign(){if(sp.on||!ytReady)return status();const nx=(i+1)%N;
-  let cur=P.find(p=>p.idx===i);if(!cur){cur=P.find(p=>p.idx!==nx)||P[0];primeP(cur,i)}
-  const other=P.find(p=>p!==cur);if(other.idx!==nx)primeP(other,nx);status()}
+function assign(){if(sp.on||!ytReady)return status();
+  const want=[0,1,2,3].map(k=>(i+k)%N),free=P.filter(p=>!want.includes(p.idx));
+  want.forEach(idx=>{if(!P.some(p=>p.idx===idx)){const p=free.shift();if(p)primeP(p,idx)}});status()}
 const curP=()=>P.find(p=>p.idx===i);
 /* own mp3: songs/<title>.mp3 is used instead of YouTube when it exists */
 function probe(s){if('local' in s)return;s.local=null;const a=new Audio();a.preload='metadata';a.onloadedmetadata=()=>{s.local=a.src;status()};a.src='songs/'+encodeURIComponent(s.t)+'.mp3'}
@@ -330,9 +330,10 @@ async function spInit(){
   if(qs.get('login'))return spLogin();
   if(code){history.replaceState(null,'',SP_REDIR);try{await spToken({grant_type:'authorization_code',code,redirect_uri:SP_REDIR,code_verifier:localStorage.gts_spv})}catch(e){return spMsg('Spotify: ошибка входа, нажми ещё раз')}}
   if(!sp.tok)return;
-  spMsg('Spotify: подключаюсь…');
+  $('#spBtn').onclick=()=>{localStorage.removeItem('gts_sp');location.reload()};
+  spMsg('Spotify: подключаюсь… · выйти');
   window.onSpotifyWebPlaybackSDKReady=()=>{sp.player=new Spotify.Player({name:'Get the Song',getOAuthToken:cb=>spAccess().then(cb,()=>spMsg('Spotify: войди заново')),volume:1});
-    sp.player.addListener('ready',({device_id})=>{sp.dev=device_id;sp.on=true;spMsg('✓ Spotify подключён');load(i)});
+    sp.player.addListener('ready',({device_id})=>{sp.dev=device_id;sp.on=true;spMsg('✓ Spotify подключён · выйти');load(i)});
     sp.player.addListener('not_ready',()=>{sp.on=false;status()});
     ['initialization_error','authentication_error','account_error'].forEach(ev=>sp.player.addListener(ev,e=>{sp.on=false;spMsg('Spotify: '+e.message)}));
         sp.player.connect()};
