@@ -96,7 +96,7 @@ nav.top .dim{color:var(--mute)}
 <nav class="top">
   <span class="logo">G/S</span>
   <span class="on">Tracks</span>
-  <span class="dim" id="count">01 / 39</span>
+  <span class="dim" id="count">01 / 38</span>
   <button id="idxBtn">Index ⌄</button>
 </nav>
 <div id="index"></div>
@@ -120,7 +120,7 @@ nav.top .dim{color:var(--mute)}
   <button class="ans" id="ans">Ответ</button>
 </div>
 
-<div id="yt" style="position:fixed;left:-300px;top:0;width:200px;height:200px"></div>
+<div style="position:fixed;left:-500px;top:0;width:200px;height:200px;overflow:hidden"><div id="ytA"></div><div id="ytB"></div></div>
 <audio id="au" preload="auto"></audio>
 
 <script>
@@ -128,7 +128,6 @@ nav.top .dim{color:var(--mute)}
    ans — секунда старта ответа (если нет, = s), q — свой запрос для поиска обложки, art — своя обложка */
 const SONGS = [
   {t:"Toxic",a:"Britney Spears",y:"LOZuxwVk7TU",s:66},
-  {t:"APT.",a:"ROSÉ & Bruno Mars",y:"ekr2nIex040",s:30},
   {t:"Good Luck, Babe!",a:"Chappell Roan",y:"1RKqOmSkGgM",s:136},
   {t:"Хлопья летят наверх",a:"FEDUK",y:"SkCsBCjcJwg",s:47},
   {t:"Hips Don't Lie",a:"Shakira",y:"DUT5rEU6pqM",s:22},
@@ -245,7 +244,7 @@ function load(n){
   setTitle('Track '+pad(i+1)); setRow('#iA','?'); setRow('#iY','—',.05); setRow('#iL','—',.1);
   document.querySelectorAll('.ch').forEach(b=>b.classList.remove('used'));
   $('#count').textContent=pad(i+1)+' / '+N; $('#st').textContent=sOf(s); $('#at').textContent=aOf(s);
-  renderIndex(); prime(); look(s); if(SONGS[i+1]) look(SONGS[i+1]);
+  renderIndex(); probe(s); if(SONGS[i+1])probe(SONGS[i+1]); assign(); look(s); if(SONGS[i+1]) look(SONGS[i+1]);
 }
 async function reveal(){
   const s=SONGS[i]; revealed=true; done.add(i); renderIndex();
@@ -258,23 +257,42 @@ async function reveal(){
 function renderIndex(){$('#index').innerHTML=SONGS.map((s,j)=>`<button class="${j===i?'cur':''} ${done.has(j)?'done':''}" onclick="load(${j});$('#index').classList.remove('open')">${pad(j+1)}</button>`).join('')}
 
 /* ---------- playback: YouTube full track, iTunes preview as fallback ---------- */
+/* Two hidden players: the current song and the next one load in advance, muted,
+   and keep playing until any YouTube ad is over; only then the song is "ready". */
+const P=[];
 const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';document.head.appendChild(tag);
-window.onYouTubeIframeAPIReady=()=>{yt=new YT.Player('yt',{width:200,height:200,playerVars:{controls:0,playsinline:1,disablekb:1,rel:0},
-  events:{onReady:()=>{ytReady=true;prime()},onStateChange:e=>{if(e.data===1&&priming){priming=false;yt.pauseVideo();yt.unMute()}},
-    onError:()=>{SONGS[i].fail=true;priming=false;$('#warn').textContent='превью · '}}})};
-function prime(){const s=SONGS[i];$('#warn').textContent=s.fail||!ytReady?'превью · ':'';
-  if(!ytReady||s.fail)return; priming=true; yt.mute(); yt.loadVideoById({videoId:s.y,startSeconds:sOf(s)})}
-const useYT=()=>ytReady&&!SONGS[i].fail;
+window.onYouTubeIframeAPIReady=()=>['ytA','ytB'].forEach(id=>{const p={idx:-1,ready:false,poll:null,ok:false};P.push(p);
+  p.yt=new YT.Player(id,{width:200,height:200,playerVars:{controls:0,playsinline:1,disablekb:1,rel:0},
+    events:{onReady:()=>{p.ok=true;if(P.length===2&&P.every(x=>x.ok)){ytReady=true;assign()}},
+      onError:()=>{if(p.idx>=0){SONGS[p.idx].fail=true;p.ready=true;clearInterval(p.poll);status()}}}})});
+function primeP(p,idx){clearInterval(p.poll);p.idx=idx;p.ready=false;const s=SONGS[idx];if(s.fail){p.ready=true;return}
+  const st=sOf(s),y=p.yt;y.mute();y.loadVideoById({videoId:s.y,startSeconds:st});
+  p.poll=setInterval(()=>{try{const t=y.getCurrentTime(),stt=y.getPlayerState();
+    if(stt===1&&y.getDuration()>80&&t>=st+.3&&t<st+40){clearInterval(p.poll);y.pauseVideo();y.seekTo(st,true);p.ready=true;status()}
+    else if(stt!==1&&stt!==3)y.playVideo();
+  }catch(e){}},250)}
+function assign(){if(!ytReady)return status();const nx=(i+1)%N;
+  let cur=P.find(p=>p.idx===i);if(!cur){cur=P.find(p=>p.idx!==nx)||P[0];primeP(cur,i)}
+  const other=P.find(p=>p!==cur);if(other.idx!==nx)primeP(other,nx);status()}
+const curP=()=>P.find(p=>p.idx===i);
+/* own mp3: songs/<title>.mp3 is used instead of YouTube when it exists */
+function probe(s){if('local' in s)return;s.local=null;const a=new Audio();a.preload='metadata';a.onloadedmetadata=()=>{s.local=a.src;status()};a.src='songs/'+encodeURIComponent(s.t)+'.mp3'}
+function status(){const p=curP(),s=SONGS[i];$('#warn').textContent=s.local?'● mp3 · ':!ytReady||s.fail?'превью · ':(p&&p.ready?'● готово · ':'○ загрузка · ')}
 async function play(sec,from){
-  stop(); priming=false; document.body.classList.add('playing');
-  const getT=()=>useYT()?yt.getCurrentTime():au.currentTime;
-  if(useYT()){yt.unMute();yt.seekTo(from,true);yt.playVideo()}
-  else{const m=await look(SONGS[i]);if(!m.prev){stop();return}from=0;if(au.src!==m.prev)au.src=m.prev;au.currentTime=0;au.play()}
-  const t0=performance.now(),me={};job=me;
+  stop();const me={};job=me;document.body.classList.add('playing');let getT;
+  const p=curP(),s=SONGS[i];
+  if(s.local){if(au.src!==s.local)au.src=s.local;au.currentTime=from;au.play();getT=()=>au.currentTime}
+  else if(ytReady&&!s.fail&&p){
+    if(!p.ready){$('#warn').textContent='○ ждём, идёт реклама · ';
+      await new Promise(r=>{const w=setInterval(()=>{if(p.ready||job!==me){clearInterval(w);r()}},150)});if(job!==me)return}
+    if(s.fail)return play(sec,from);
+    const y=p.yt;y.unMute();y.seekTo(from,true);y.playVideo();getT=()=>y.getCurrentTime()}
+  else{const m=await look(s);if(!m.prev||job!==me){stop();return}from=0;if(au.src!==m.prev)au.src=m.prev;au.currentTime=0;au.play();getT=()=>au.currentTime}
+  const t0=performance.now();
   const tick=()=>{if(job!==me)return;const t=getT();
     if((t>=from+sec&&t<from+sec+5)||performance.now()-t0>sec*1000+8000)return stop();requestAnimationFrame(tick)};tick();
 }
-function stop(){job=null;document.body.classList.remove('playing');try{yt&&yt.pauseVideo()}catch(e){}au.pause()}
+function stop(){job=null;document.body.classList.remove('playing');const p=curP();try{p&&p.ready&&p.yt.pauseVideo()}catch(e){}au.pause()}
 
 /* ---------- controls ---------- */
 document.querySelectorAll('.ch').forEach(b=>b.onclick=()=>{b.classList.add('used');play(+b.dataset.s,sOf(SONGS[i]))});
@@ -283,7 +301,7 @@ $('#next').onclick=()=>load(i+1);$('#prev').onclick=()=>load(i-1);
 $('#idxBtn').onclick=()=>$('#index').classList.toggle('open');
 document.querySelectorAll('.tune button').forEach(b=>b.onclick=()=>{const s=SONGS[i],k=key(s)+b.dataset.k;
   tune[k]=Math.max(0,(b.dataset.k==='s'?sOf(s):aOf(s))+ +b.dataset.d);localStorage.gts2_tune=JSON.stringify(tune);
-  $('#st').textContent=sOf(s);$('#at').textContent=aOf(s);if(b.dataset.k==='s')prime()});
+  $('#st').textContent=sOf(s);$('#at').textContent=aOf(s);const p=curP();if(b.dataset.k==='s'&&p&&p.ready&&!s.fail)p.yt.seekTo(sOf(s),true)});
 $('#go').onclick=()=>$('#intro').classList.add('gone');
 addEventListener('keydown',e=>{
   if(!$('#intro').classList.contains('gone')){if(e.key==='Enter'||e.key===' ')$('#go').click();return}
