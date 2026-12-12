@@ -270,16 +270,23 @@ if(!sp.tok){const tag=document.createElement('script');tag.src='https://www.yout
 window.onYouTubeIframeAPIReady=()=>['ytA','ytB','ytC','ytD'].forEach(id=>{const p={idx:-1,ready:false,poll:null,ok:false};P.push(p);
   p.yt=new YT.Player(id,{width:200,height:200,playerVars:{controls:0,playsinline:1,disablekb:1,rel:0},
     events:{onReady:()=>{p.ok=true;if(P.length===4&&P.every(x=>x.ok)){ytReady=true;assign()}},
-      onError:()=>{if(p.idx>=0){SONGS[p.idx].fail=true;p.ready=true;clearInterval(p.poll);status()}}}})});
+      onError:()=>{if(p.idx>=0){SONGS[p.idx].fail=true;p.ready=true;clearInterval(p.poll);status();assign()}}}})});
 function primeP(p,idx){clearInterval(p.poll);p.idx=idx;p.ready=false;const s=SONGS[idx];if(s.fail){p.ready=true;return}
-  const st=sOf(s),y=p.yt;y.mute();y.loadVideoById({videoId:s.y,startSeconds:st});
+  const st=sOf(s),y=p.yt;let t0=performance.now(),tries=0;
+  const go=()=>{y.mute();y.loadVideoById({videoId:s.y,startSeconds:st})};go();
   p.poll=setInterval(()=>{try{const t=y.getCurrentTime(),stt=y.getPlayerState();
-    if(stt===1&&y.getDuration()>80&&t>=st+.3&&t<st+40){clearInterval(p.poll);y.pauseVideo();y.seekTo(st,true);p.ready=true;status()}
+    if(stt===1&&y.getDuration()>80&&t>=st+.3&&t<st+40){clearInterval(p.poll);y.pauseVideo();y.seekTo(st,true);p.ready=true;status();assign()}
+    else if(performance.now()-t0>10000&&tries<3){tries++;t0=performance.now();go()}   /* long ad: load again */
     else if(stt!==1&&stt!==3)y.playVideo();
   }catch(e){}},250)}
+/* current song first; the next 3 one at a time in the background */
 function assign(){if(sp.on||!ytReady)return status();
-  const want=[0,1,2,3].map(k=>(i+k)%N),free=P.filter(p=>!want.includes(p.idx));
-  want.forEach(idx=>{if(!P.some(p=>p.idx===idx)){const p=free.shift();if(p)primeP(p,idx)}});status()}
+  const want=[0,1,2,3].map(k=>(i+k)%N);
+  let bg=P.some(p=>p.idx!==want[0]&&want.includes(p.idx)&&!p.ready);
+  for(const idx of want){if(P.some(p=>p.idx===idx))continue;
+    if(idx!==want[0]&&bg)break;
+    const p=P.find(p=>!want.includes(p.idx));if(!p)break;primeP(p,idx);if(idx!==want[0]){bg=true;break}}
+  status()}
 const curP=()=>P.find(p=>p.idx===i);
 /* own mp3: songs/<title>.mp3 is used instead of YouTube when it exists */
 function probe(s){if('local' in s)return;s.local=null;const a=new Audio();a.preload='metadata';a.onloadedmetadata=()=>{s.local=a.src;status()};a.src='songs/'+encodeURIComponent(s.t)+'.mp3'}
