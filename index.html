@@ -97,7 +97,7 @@ nav.top .dim{color:var(--mute)}
 <nav class="top">
   <span class="logo">G/S</span>
   <span class="on">Tracks</span>
-  <span class="dim" id="count">01 / 38</span>
+  <span class="dim" id="count">01 / 24</span>
   <button id="idxBtn">Index ⌄</button>
 </nav>
 <div id="index"></div>
@@ -129,43 +129,29 @@ nav.top .dim{color:var(--mute)}
    ans — секунда старта ответа (если нет, = s), q — свой запрос для поиска обложки, art — своя обложка */
 const SONGS = [
   {t:"Toxic",a:"Britney Spears",y:"LOZuxwVk7TU",s:66},
-  {t:"Good Luck, Babe!",a:"Chappell Roan",y:"1RKqOmSkGgM",s:136},
-  {t:"Хлопья летят наверх",a:"FEDUK",y:"SkCsBCjcJwg",s:47},
-  {t:"Hips Don't Lie",a:"Shakira",y:"DUT5rEU6pqM",s:22},
-  {t:"Gimme! Gimme! Gimme!",a:"ABBA",y:"XEjLoHdbVeE",s:64},
   {t:"Debut",a:"KATSEYE",y:"kG0z7hwY3as",s:40},
-  {t:"Мокрые кроссы",a:"Тима Белорусских",y:"48Heq9b3UNU",s:54},
   {t:"Espresso",a:"Sabrina Carpenter",y:"eVli-tstM5E",s:24},
-  {t:"360",a:"Charli xcx",y:"WJW-VvmRKsE",s:117},
+  {t:"Хлопья летят наверх",a:"FEDUK",y:"SkCsBCjcJwg",s:47},
   {t:"All the Things She Said",a:"t.A.T.u.",y:"8mGBaXPlri8",s:82,q:"tATu All the Things She Said"},
+  {t:"Hips Don't Lie",a:"Shakira",y:"DUT5rEU6pqM",s:22},
+  {t:"Мокрые кроссы",a:"Тима Белорусских",y:"48Heq9b3UNU",s:54},
+  {t:"360",a:"Charli xcx",y:"WJW-VvmRKsE",s:117},
   {t:"Tell Me",a:"Wonder Girls",y:"BlHv3BbBv6A",s:178},
-  {t:"Uptown Funk",a:"Mark Ronson ft. Bruno Mars",y:"OPf0YbXqDm0",s:27},
   {t:"Die With A Smile",a:"Lady Gaga & Bruno Mars",y:"kPa7bsKwL-c",s:38},
-  {t:"Diva",a:"Beyoncé",y:"rNM5HW13_O8",s:30},
-  {t:"Don't Cha",a:"The Pussycat Dolls",y:"YNSxNsr4wmA",s:61},
-  {t:"Sweater Weather",a:"The Neighbourhood",y:"GCdwKhTtNNw",s:51},
-  {t:"What is Love?",a:"TWICE",y:"i0p1bmr0EmE",s:101},
-  {t:"Fame is a Gun",a:"Addison Rae",y:"TkwZ2uQu2hE",s:35},
-  {t:"TiK ToK",a:"Kesha",y:"iP6XpLQM2Cs",s:40},
-  {t:"24 на 7",a:"FACE",y:"O7heDmZV-JY",s:20},
-  {t:"Rich Girl",a:"Gwen Stefani ft. Eve",y:"9rlNpWYQunY",s:34},
-  {t:"Levitating",a:"Dua Lipa",y:"ovG2QwiObhk",s:20},
-  {t:"Flaming Hot Cheetos",a:"Clairo",y:"-xdW26QucJk",s:10},
   {t:"Nicole Kidman",a:"ADÉLA",y:"3sB4Iv_tM7U",s:85},
-  {t:"Династия",a:"VILLIAN & madk1d",y:"J7NFL-eOxiQ",s:60,art:"covers/dinastiya.webp",year:"2025",album:"Династия"},
-  {t:"Bad Romance",a:"Lady Gaga",y:"qrO4YZeyl0I",s:250},
-  {t:"Birds of a Feather",a:"Billie Eilish",y:"V9PVRfjEBTI",s:66},
-  {t:"Loser",a:"Beck",y:"YgSPaXgAdzE",s:23},
-  {t:"Single Ladies",a:"Beyoncé",y:"4m1EFMoRFvY",s:32},
-  {t:"Северное сияние",a:"Иван Дорн",y:"k5yhnd395-g",s:22},
-  {t:"Я тебя могну",a:"ЦУЕФА",y:"3_S6MxP2NIc",s:41},
-  {t:"Waka Waka",a:"Shakira",y:"pRpeEdMmmQ0",s:60},
-  {t:"From The Start",a:"Laufey",y:"lSD_L-xic9o",s:46},
   {t:"Reflections",a:"The Neighbourhood",y:"GJNdR_MKuDM",s:37},
-  {t:"Blinding Lights",a:"The Weeknd",y:"4NRXx6U8ABQ",s:139},
+  {t:"Diva",a:"Beyoncé",y:"rNM5HW13_O8",s:30},
+  {t:"Я тебя могну",a:"ЦУЕФА",y:"3_S6MxP2NIc",s:41},
+  {t:"Bad Romance",a:"Lady Gaga",y:"qrO4YZeyl0I",s:250},
+  {t:"Sweater Weather",a:"The Neighbourhood",y:"GCdwKhTtNNw",s:51},
+  {t:"Северное сияние",a:"Иван Дорн",y:"k5yhnd395-g",s:22},
+  {t:"Династия",a:"VILLIAN & madk1d",y:"J7NFL-eOxiQ",s:60,art:"covers/dinastiya.webp",year:"2025",album:"Династия"},
+  {t:"What is Love?",a:"TWICE",y:"i0p1bmr0EmE",s:101},
   {t:"Медлячок",a:"Баста",y:"t1-yL-xvklc",s:0,ans:54,q:"Баста Выпускной Медлячок"},
-  {t:"like JENNIE",a:"JENNIE",y:"JSFG-IE8n_c",s:60},
-  {t:"Jingle Bells",a:"Frank Sinatra",y:"hLf0-lro8X8",s:28},
+  {t:"Good Luck, Babe!",a:"Chappell Roan",y:"1RKqOmSkGgM",s:136},
+  {t:"Birds of a Feather",a:"Billie Eilish",y:"V9PVRfjEBTI",s:66},
+  {t:"From The Start",a:"Laufey",y:"lSD_L-xic9o",s:46},
+  {t:"Gimme! Gimme! Gimme!",a:"ABBA",y:"XEjLoHdbVeE",s:64},
 ];
 
 const $=s=>document.querySelector(s), au=$('#au'), N=SONGS.length;
